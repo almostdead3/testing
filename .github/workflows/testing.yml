@@ -1,0 +1,54 @@
+name: Manual Full Defconfig Generator
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_repo:
+        description: 'Enter the Kernel Git URL (e.g., https://github.com/username/kernel_repo)'
+        required: true
+        type: string
+      kernel_branch:
+        description: 'Enter the branch name (e.g., android-9.0, main, master)'
+        required: true
+        default: 'master'
+        type: string
+      base_defconfig:
+        description: 'Enter the target configuration filename'
+        required: true
+        default: 'perf_defconfig'
+        type: string
+
+jobs:
+  extract-config:
+    runs-on: ubuntu-22.04
+
+    steps:
+    # 1. Clean the environment and install necessary Linux tools
+    - name: Install Compiler Toolchain & Linux Dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y build-essential libncurses-dev bison flex libssl-dev libelf-dev bc gcc-aarch64-linux-gnu git
+
+    # 2. Clone the specific user-provided repository down into the runner
+    - name: Clone Selected Kernel Source
+      run: |
+        git clone --depth=1 --branch ${{ github.event.inputs.kernel_branch }} ${{ github.event.inputs.kernel_repo }} kernel_source
+
+    # 3. Process the Kconfig structure to generate the full expanded output
+    - name: Parse and Generate Full Expanded Config
+      run: |
+        cd kernel_source
+        
+        # Build the initial system configuration using your architecture parameters
+        make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- ${{ github.event.inputs.base_defconfig }}
+        
+        # The parsed config is written down to a hidden file called .config.
+        # We rename it and copy it outside the folder so the runner can grab it.
+        cp .config ../${{ github.event.inputs.base_defconfig }}_FULLY_EXPANDED
+
+    # 4. Upload the processed file back to GitHub
+    - name: Upload Finished Config File
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ github.event.inputs.base_defconfig }}-full-result
+        path: ${{ github.event.inputs.base_defconfig }}_FULLY_EXPANDED
